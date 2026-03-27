@@ -1,0 +1,19 @@
+{
+  "name": "qa-automation",
+  "version": "1.0.0",
+  "description": "Playwright test automation framework for ShopEase e-commerce application",
+  "scripts": {
+    "test": "npx playwright test",
+    "test:ui": "npx playwright test --ui",
+    "test:headed": "npx playwright test --headed",
+    "test:api": "npx playwright test --grep @api",
+    "test:smoke": "npx playwright test --grep @smoke"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "wait-on": "^7.2.0"
+  },
+  "dependencies": {
+    "dotenv": "^17.3.1"
+  }
+}

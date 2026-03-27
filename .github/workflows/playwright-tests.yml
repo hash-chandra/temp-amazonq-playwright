@@ -1,0 +1,99 @@
+name: Playwright Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+            qa-automation/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+        working-directory: backend
+
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: Install qa-automation dependencies
+        run: npm ci
+        working-directory: qa-automation
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('qa-automation/package-lock.json') }}
+
+      - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps
+        working-directory: qa-automation
+
+      - name: Install Playwright system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps
+        working-directory: qa-automation
+
+      - name: Start backend server
+        run: npm start &
+        working-directory: backend
+
+      - name: Start frontend server
+        run: npm start &
+        working-directory: frontend
+        env:
+          BROWSER: none
+
+      - name: Wait for services to be ready
+        run: |
+          echo "Waiting for backend..."
+          npx wait-on http://localhost:3001/api/health --timeout 30000
+          echo "Backend is ready"
+          echo "Waiting for frontend..."
+          npx wait-on http://localhost:3000 --timeout 60000
+          echo "Frontend is ready"
+        working-directory: qa-automation
+
+      - name: Run Playwright tests
+        run: npm test
+        working-directory: qa-automation
+        env:
+          CI: true
+          BASE_URL: http://localhost:3000
+          API_URL: http://localhost:3001/api
+
+      - name: Upload HTML report
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-html-report
+          path: qa-automation/playwright-report/
+          retention-days: 14
+
+      - name: Upload JUnit results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: junit-test-results
+          path: qa-automation/reports/junit-results.xml
+          retention-days: 14
